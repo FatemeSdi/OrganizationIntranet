@@ -24,6 +24,9 @@ public partial class AppDbContext
             e.Property(x => x.IsActive).HasDefaultValue(true);
             e.Property(x => x.DisplayOrder).HasDefaultValue(0);
             e.HasIndex(x => new { x.GroupCode, x.Title }).IsUnique().HasDatabaseName("UX_LibCategory_Group_Title");
+            e.HasOne<LibraryCategory>().WithMany().HasForeignKey(x => x.CategoryParentId)
+                .HasConstraintName("FK_LibCategory_Parent").OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(x => x.CategoryParentId).HasDatabaseName("IX_LibCategory_Parent");
         });
         modelBuilder.Entity<LibraryDocument>(e =>
         {

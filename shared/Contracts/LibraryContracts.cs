@@ -8,11 +8,17 @@ public static class LibraryGroups
         [(Rules, "قوانین و مقررات"), (Publications, "انتشارات و پشتیبانی"), (Forms, "فرم‌های سازمانی")];
     public static bool IsValid(string? code) => All.Any(g => g.Code == code);
     public static string Title(string code) => All.FirstOrDefault(g => g.Code == code).Title ?? code;
+    public static bool IsDefaultRoot(string groupCode, string title) =>
+        string.Equals(Title(groupCode).Replace('‌', ' '), title.Trim().Replace('‌', ' '), StringComparison.Ordinal);
 }
 
 /// <summary>قواعد فایل اسناد: پسوندهای مجاز (نوع واقعی از امضای فایل هم سنجیده می‌شود)، سقف حجم و سقف طول فیلدها.</summary>
 public static class LibraryRules
 {
+    public static bool IsElectricalDepartmentPdf(LibraryDocumentDto document) =>
+        document.GroupCode == LibraryGroups.Forms && document.CategoryTitle == "اداره برق و تأسیسات"
+        && string.Equals(document.FileName, "p100.pdf", StringComparison.OrdinalIgnoreCase);
+
     public const long DefaultMaxFileBytes = 20L * 1024 * 1024;
     public const int MaxTitleLength = 300, MaxDescriptionLength = 1000, MaxCategoryTitleLength = 200, PageSize = 20, MaxSearchLength = 100;
     public static readonly IReadOnlyList<string> Extensions = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "zip", "rar", "png", "jpg", "jpeg", "tif", "tiff"];
@@ -28,7 +34,7 @@ public static class LibraryRules
 }
 
 /// <summary>یک دسته‌بندی برای نمایش عمومی (با شمار سندهای فعال منطبق).</summary>
-public record LibraryCategoryDto(int CategoryId, string GroupCode, string Title, int DocumentCount);
+public record LibraryCategoryDto(int CategoryId, string GroupCode, string Title, int DocumentCount, int? CategoryParentId = null, int DisplayOrder = 0);
 /// <summary>یک سند برای نمایش عمومی؛ خود فایل از نشانی دانلود می‌آید، نه از این رکورد.</summary>
 public record LibraryDocumentDto(long DocumentId, int CategoryId, string GroupCode, string CategoryTitle, string Title, string? Description, string FileName, string Extension, long SizeBytes, DateTime UpdatedAt)
 {
@@ -39,9 +45,9 @@ public record LibraryDocumentDto(long DocumentId, int CategoryId, string GroupCo
 public record LibraryCatalogDto(List<LibraryCategoryDto> Categories, List<LibraryDocumentDto> Documents, int Total);
 
 /// <summary>دسته‌بندی برای مدیر: همه‌ی دسته‌ها (فعال یا نه، خالی یا نه) با شمار همه‌ی سندها.</summary>
-public record LibraryCategoryAdminDto(int CategoryId, string GroupCode, string Title, int DisplayOrder, bool IsActive, int DocumentCount);
+public record LibraryCategoryAdminDto(int CategoryId, string GroupCode, string Title, int DisplayOrder, bool IsActive, int DocumentCount, int? CategoryParentId = null);
 /// <summary>ساخت یا ویرایش دسته‌بندی کتابخانه: بخش، عنوان، ترتیب نمایش و فعال بودن.</summary>
-public record LibraryCategoryRequest(string? GroupCode, string? Title, int DisplayOrder = 0, bool IsActive = true);
+public record LibraryCategoryRequest(string? GroupCode, string? Title, int DisplayOrder = 0, bool IsActive = true, int? CategoryParentId = null);
 /// <summary>سند برای مدیر، با وضعیت و سازنده.</summary>
 public record LibraryDocumentAdminDto(long DocumentId, int CategoryId, string GroupCode, string CategoryTitle, string Title, string? Description, string FileName, string Extension,
     long SizeBytes, bool IsActive, DateTime CreatedAt, DateTime UpdatedAt, string UpdatedBy)

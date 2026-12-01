@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="576" viewBox="0 0 1200 576" role="img">
 <title>کنترل بیجک</title>
-<rect width="1200" height="576" fill="#F7F4EC"/><g fill="#E9E5D8"><rect x="-170" y="320" width="440" height="150" rx="42" transform="rotate(-45 50 395)"/><rect x="930" y="-30" width="440" height="150" rx="42" transform="rotate(-45 1150 45)"/></g>
 <g transform="translate(-14 -22)">
 <ellipse cx="600" cy="520" rx="190" ry="15" fill="#D9D4C4" fill-opacity="0.7"/>
 <path d="M470 140 H730 V462 L704 482 L678 462 L652 482 L626 462 L600 482 L574 462 L548 482 L522 462 L496 482 L470 462 Z" fill="#FFFFFF" stroke="#D9D4C4" stroke-width="6" stroke-linejoin="round"/>

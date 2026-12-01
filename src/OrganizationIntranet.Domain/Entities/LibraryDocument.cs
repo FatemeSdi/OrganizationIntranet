@@ -4,6 +4,7 @@ namespace OrganizationIntranet.Domain.Entities;
 public class LibraryCategory
 {
     public int CategoryId { get; set; }
+    public int? CategoryParentId { get; set; }
     public string GroupCode { get; set; } = "";
     public string Title { get; set; } = "";
     public int DisplayOrder { get; set; }

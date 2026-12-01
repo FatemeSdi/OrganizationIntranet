@@ -5,6 +5,7 @@
     Layout = "_LayoutAuth";
 }
 @section Styles {
+    <link rel="stylesheet" href="~/css/portal-support.css" asp-append-version="true" />
 <link href="~/assets/css/vazir-font.css" rel="stylesheet" />
 <link href="~/css/portal-toast.css" rel="stylesheet" asp-append-version="true" />
 <style>
@@ -82,17 +83,6 @@
     .pl-isms{margin:22px 0 0; text-align:center; color:#94A0A9; font-size:12px}
     .pl-card .form-check-input:checked{background-color:var(--navy-900); border-color:var(--navy-900)}
 
-    /* پشتیبانی */
-    #supportModal .modal-content{border:0; border-radius:18px; overflow:hidden; font-family:'Vazirmatn','Vazir',Tahoma,sans-serif}
-    #supportModal .modal-header{background:linear-gradient(135deg,var(--navy-950,#0A2036),var(--navy-800,#123A5C)); color:#fff; border:0; padding:18px 22px}
-    #supportModal .modal-title{color:#fff; font-size:16px; font-weight:800}
-    #supportModal .btn-close{filter:invert(1); opacity:.85}
-    #supportModal .modal-body{background:#F6F4EE; padding:20px 22px}
-    .pl-contact{display:flex; align-items:center; gap:12px; background:#fff; border:1px solid #E3DFD2; border-radius:12px; padding:12px 14px; margin-bottom:10px}
-    .pl-contact i{color:#C08A34; font-size:20px; width:26px; text-align:center}
-    .pl-contact .label{color:#5C6C78; font-size:12px}
-    .pl-contact .number{color:#0D2C48; font-weight:700; font-size:14px; direction:ltr; text-align:right}
-
     @@media (max-width: 991px){
         .pl{grid-template-columns:1fr}
         .pl-brand{padding:24px 20px}
@@ -138,7 +128,7 @@
                 <li><i class="ti ti-file-text" aria-hidden="true"></i>اطلاعیه‌ها، بخشنامه‌ها و فرم‌ها</li>
             </ul>
         </div>
-        <button type="button" class="pl-support" data-bs-toggle="modal" data-bs-target="#supportModal"><i class="ti ti-headset" aria-hidden="true"></i>پشتیبانی</button>
+        <button type="button" class="pl-support" aria-haspopup="dialog" aria-controls="supportModal" data-portal-support><i class="ti ti-headset" aria-hidden="true"></i>پشتیبانی</button>
     </section>
 
     <section class="pl-form">
@@ -239,23 +229,10 @@
     </section>
 </div>
 
-<div class="modal fade" id="supportModal" tabindex="-1" aria-labelledby="supportTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="supportTitle"><i class="ti ti-headset me-2" aria-hidden="true"></i>پشتیبانی</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="بستن"></button>
-            </div>
-            <div class="modal-body">
-                <div class="pl-contact"><i class="ti ti-phone" aria-hidden="true"></i><div><div class="label">فاوا — نرم‌افزار (ساعات اداری)</div><div class="number">۰۹۹۴۰۶۵۷۷۵۳ — فاطمه صادقی</div></div></div>
-                <div class="pl-contact"><i class="ti ti-phone" aria-hidden="true"></i><div><div class="label">داخلی</div><div class="number">۴۶۴۷</div></div></div>
-                <div class="pl-contact"><i class="ti ti-mail" aria-hidden="true"></i><div><div class="label">ایمیل</div><div class="number">sdi10fateme@@gmail.com</div></div></div>
-            </div>
-        </div>
-    </div>
-</div>
+<partial name="_SupportModal" />
 
 @section Scripts {
+    <script src="~/js/portal-support.js" asp-append-version="true" defer></script>
     <script src="~/js/portal-toast.js" asp-append-version="true"></script>
     <script src="~/js/login-form.js" asp-append-version="true"></script>
 }

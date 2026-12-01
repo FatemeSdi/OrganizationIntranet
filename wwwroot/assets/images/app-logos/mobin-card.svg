@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="576" viewBox="0 0 1200 576" role="img">
 <title>سامانه مبین</title>
-<rect width="1200" height="576" fill="#F7F4EC"/><g fill="#E9E5D8"><rect x="-170" y="320" width="440" height="150" rx="42" transform="rotate(-45 50 395)"/><rect x="930" y="-30" width="440" height="150" rx="42" transform="rotate(-45 1150 45)"/></g>
 <g transform="translate(0 -6)">
 <rect x="400" y="150" width="400" height="250" rx="46" fill="#1573B8"/><polygon points="472,392 472,470 556,392" fill="#1573B8" stroke="#1573B8" stroke-width="12" stroke-linejoin="round"/>
 <rect x="452" y="206" width="262" height="20" rx="10" fill="#FFFFFF"/><rect x="452" y="254" width="204" height="20" rx="10" fill="#FFFFFF" fill-opacity="0.85"/><rect x="452" y="302" width="150" height="20" rx="10" fill="#FFFFFF" fill-opacity="0.7"/>

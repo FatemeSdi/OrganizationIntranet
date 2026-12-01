@@ -4,7 +4,7 @@
 @{
     ViewData["Title"] = "دسته‌بندی اسناد";
     ViewData["Icon"] = "ti ti-folders";
-    ViewData["Subtitle"] = "دسته‌ها داخل سه بخش ثابت پورتال: قوانین و مقررات، انتشارات، فرم‌ها";
+    ViewData["Subtitle"] = "عدد کوچک‌تر در میان دسته‌های هم‌سطح زودتر نمایش داده می‌شود.";
     ViewData["ParentTitle"] = "اسناد و فرم‌ها";
     ViewData["ParentUrl"] = "/Admin/Library";
     Layout = "_LayoutAdmin";
@@ -14,30 +14,50 @@
 
 <div class="row g-4">
     <div class="col-xl-8">
-        @foreach (var group in LibraryGroups.All)
-        {
-            var items = Model.Categories.Where(c => c.GroupCode == group.Code).OrderBy(c => c.DisplayOrder).ThenBy(c => c.CategoryId).ToList();
             <div class="card custom-card">
-                <div class="card-header"><div class="card-title">@group.Title <span class="badge bg-primary-transparent ms-1">@items.Count</span></div></div>
-                @if (items.Count == 0)
+                <form method="get" class="admin-toolbar" role="search">
+                    <select name="section" class="form-select" aria-label="بخش" data-submit-on-change>
+                        <option value="">همه‌ی بخش‌ها</option>
+                        @foreach (var group in LibraryGroups.All)
+                        { <option value="@group.Code" selected="@(Model.Section == group.Code)">@group.Title</option> }
+                        @foreach (var root in Model.RootSections)
+                        { var value = $"root:{root.CategoryId}"; <option value="@value" selected="@(Model.Section == value)">@root.Title</option> }
+                    </select>
+                    <div class="admin-toolbar__search"><i class="ti ti-search" aria-hidden="true"></i><input name="search" value="@Model.Search" type="search" maxlength="@LibraryRules.MaxSearchLength" class="form-control" placeholder="جست‌وجو در عنوان دسته" aria-label="جست‌وجوی دسته‌ها" /></div>
+                    <button class="btn btn-primary" type="submit"><i class="ti ti-search me-1"></i>جست‌وجو</button>
+                    @if (Model.Section is not null || Model.Search is not null)
+                    { <a asp-page="Categories" class="btn btn-primary-light" title="پاک‌کردن فیلترها" aria-label="پاک‌کردن فیلترها"><i class="ti ti-filter-off"></i></a> }
+                    <span class="admin-toolbar__count">@Model.Total دسته</span>
+                </form>
+                @if (Model.Rows.Count == 0)
                 {
-                    <div class="card-body text-muted fs-13">دسته‌ای نیست؛ از فرم کنار صفحه بسازید.</div>
+                    <div class="card-body"><partial name="_EmptyState" model='new OrganizationIntranet.Pages.Shared.EmptyState("ti ti-search-off", "دسته‌ای پیدا نشد", "بخش یا عبارت جست‌وجو را تغییر دهید.")' /></div>
                 }
                 else
                 {
                     <div class="table-responsive">
                         <table class="table table-admin">
-                            <thead><tr><th>عنوان</th><th>ترتیب</th><th>سند</th><th>وضعیت</th><th class="col-actions">عملیات</th></tr></thead>
+                            <thead><tr><th>عنوان</th><th>دستهٔ والد</th><th>ترتیب نمایش</th><th>سند</th><th>وضعیت</th><th class="col-actions">عملیات</th></tr></thead>
                             <tbody>
-                                @foreach (var c in items)
+                                @foreach (var (c, depth) in Model.Rows)
                                 {
                                     <tr>
                                         <td>
-                                            <form id="cat-@c.CategoryId" method="post" asp-page-handler="Update" asp-route-id="@c.CategoryId" class="m-0" data-busy>
+                                            <form id="cat-@c.CategoryId" method="post" asp-page-handler="Update" asp-route-id="@c.CategoryId" asp-route-section="@Model.Section" asp-route-search="@Model.Search" asp-route-pageNumber="@Model.PageNumber" class="m-0" style="padding-inline-start:@(Math.Min(depth, 4) * 12)px" data-busy>
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="GroupCode" value="@c.GroupCode" />
                                                 <input name="Title" value="@c.Title" class="form-control" maxlength="@LibraryRules.MaxCategoryTitleLength" aria-label="عنوان دسته" required />
+                                                @if (Model.Section is null) { <span class="text-muted fs-12">@LibraryGroups.Title(c.GroupCode)</span> }
                                             </form>
+                                        </td>
+                                        <td>
+                                            <select form="cat-@c.CategoryId" name="CategoryParentId" class="form-select" aria-label="دستهٔ والد">
+                                                <option value="">دستهٔ اصلی</option>
+                                                @foreach (var parent in Model.Categories.Where(p => p.GroupCode == c.GroupCode && p.CategoryId != c.CategoryId))
+                                                {
+                                                    <option value="@parent.CategoryId" selected="@(parent.CategoryId == c.CategoryParentId)">@parent.Title</option>
+                                                }
+                                            </select>
                                         </td>
                                         <td><input form="cat-@c.CategoryId" name="DisplayOrder" type="number" min="0" max="10000" value="@c.DisplayOrder" class="form-control" style="width:6rem" dir="ltr" aria-label="ترتیب" /></td>
                                         <td>
@@ -52,9 +72,9 @@
                                         </td>
                                         <td class="col-actions text-nowrap">
                                             <button type="submit" form="cat-@c.CategoryId" class="btn btn-sm btn-primary-light"><i class="ti ti-device-floppy me-1"></i>ذخیره</button>
-                                            @if (c.DocumentCount == 0)
+                                            @if (c.DocumentCount == 0 && !Model.Categories.Any(child => child.CategoryParentId == c.CategoryId))
                                             {
-                                                <form method="post" asp-page-handler="Delete" asp-route-id="@c.CategoryId" class="d-inline">
+                                                <form method="post" asp-page-handler="Delete" asp-route-id="@c.CategoryId" asp-route-section="@Model.Section" asp-route-search="@Model.Search" asp-route-pageNumber="@Model.PageNumber" class="d-inline">
                                                     @Html.AntiForgeryToken()
                                                     <button type="submit" class="btn btn-icon btn-sm btn-danger-light" aria-label="حذف @c.Title" title="حذف" data-confirm="@($"دسته‌ی «{c.Title}» حذف شود؟")"><i class="ti ti-trash"></i></button>
                                                 </form>
@@ -65,20 +85,39 @@
                             </tbody>
                         </table>
                     </div>
+                    <partial name="_ServerPager" model='new OrganizationIntranet.Pages.Shared.ServerPager(Model.PageNumber, LibraryRules.PageSize, Model.Total, "دسته", new Dictionary<string, string?> { ["section"] = Model.Section, ["search"] = Model.Search })' />
                 }
             </div>
-        }
     </div>
     <div class="col-xl-4">
         <div class="card custom-card">
             <div class="card-header"><div class="card-title"><i class="ti ti-folder-plus text-primary me-1"></i>دسته‌ی تازه</div></div>
-            <form method="post" asp-page-handler="Create" class="card-body" data-busy>
+            <form method="post" asp-page-handler="Create" asp-route-section="@Model.Section" asp-route-search="@Model.Search" asp-route-pageNumber="@Model.PageNumber" class="card-body" data-busy>
                 @Html.AntiForgeryToken()
                 <div class="mb-3">
-                    <label asp-for="GroupCode" class="form-label">بخش</label>
-                    <select asp-for="GroupCode" class="form-select">@foreach (var g in LibraryGroups.All) { <option value="@g.Code">@g.Title</option> }</select>
+                    <label asp-for="NewCategorySection" class="form-label">بخش</label>
+                    <div class="d-flex gap-2">
+                        <select asp-for="NewCategorySection" class="form-select">
+                            @foreach (var g in LibraryGroups.All) { <option value="@g.Code">@g.Title</option> }
+                            @foreach (var root in Model.RootSections) { <option value="@($"root:{root.CategoryId}")">@root.Title</option> }
+                        </select>
+                        <button type="button" class="btn btn-primary-light flex-shrink-0" id="open-new-section" aria-label="افزودن بخش" title="افزودن بخش" aria-haspopup="dialog" aria-controls="new-library-section"><i class="ti ti-plus" aria-hidden="true"></i></button>
+                    </div>
                 </div>
                 <div class="mb-3"><label asp-for="Title" class="form-label">عنوان دسته <span class="text-danger">*</span></label><input asp-for="Title" class="form-control" maxlength="@LibraryRules.MaxCategoryTitleLength" required /></div>
+                <div class="mb-3">
+                    <label asp-for="CategoryParentId" class="form-label">دستهٔ والد</label>
+                    <select asp-for="CategoryParentId" class="form-select">
+                        <option value="">دستهٔ اصلی</option>
+                        @foreach (var group in LibraryGroups.All)
+                        {
+                            <optgroup label="@group.Title">
+                                @foreach (var parent in Model.Categories.Where(c => c.GroupCode == group.Code))
+                                { <option value="@parent.CategoryId">@parent.Title</option> }
+                            </optgroup>
+                        }
+                    </select>
+                </div>
                 <div class="mb-3"><label asp-for="DisplayOrder" class="form-label">ترتیب نمایش</label><input asp-for="DisplayOrder" type="number" min="0" max="10000" class="form-control" dir="ltr" /><div class="form-text">عدد کوچک‌تر بالاتر.</div></div>
                 <div class="card-actions"><button type="submit" class="btn btn-primary btn-wave"><i class="ti ti-plus me-1"></i>ثبت دسته</button></div>
             </form>
@@ -86,3 +125,23 @@
         </div>
     </div>
 </div>
+
+<dialog id="new-library-section" class="border-0 rounded-3 shadow p-4" aria-labelledby="new-library-section-title">
+    <h2 class="h5 mb-3" id="new-library-section-title">بخش تازه</h2>
+    <form method="post" asp-page-handler="CreateSection" asp-route-section="@Model.Section" asp-route-search="@Model.Search" asp-route-pageNumber="@Model.PageNumber">
+        <label asp-for="SectionTitle" class="form-label">نام بخش</label>
+        <input asp-for="SectionTitle" class="form-control mb-3" maxlength="@LibraryRules.MaxCategoryTitleLength" required autofocus />
+        <div class="d-flex justify-content-end gap-2">
+            <button type="submit" formmethod="dialog" formnovalidate class="btn btn-light">انصراف</button>
+            <button type="submit" class="btn btn-primary">ثبت بخش</button>
+        </div>
+    </form>
+</dialog>
+
+@section Scripts {
+    <script src="~/js/library-filters.js" asp-append-version="true" defer></script>
+    <script>
+        document.getElementById('open-new-section').addEventListener('click', () =>
+            document.getElementById('new-library-section').showModal());
+    </script>
+}

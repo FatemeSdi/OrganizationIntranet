@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="576" viewBox="0 0 1200 576" role="img">
 <title>حضور و غیاب</title>
-<rect width="1200" height="576" fill="#F7F4EC"/><g fill="#E9E5D8"><rect x="-170" y="320" width="440" height="150" rx="42" transform="rotate(-45 50 395)"/><rect x="930" y="-30" width="440" height="150" rx="42" transform="rotate(-45 1150 45)"/></g>
 <g stroke="#0A2036" stroke-width="26" stroke-linecap="butt"><line x1="528" y1="30" x2="596" y2="166"/><line x1="672" y1="30" x2="604" y2="166"/></g>
 <rect x="578" y="148" width="44" height="40" rx="9" fill="#D6A24C"/>
 <rect x="470" y="180" width="260" height="336" rx="32" fill="#FFFFFF" stroke="#D9D4C4" stroke-width="6"/>

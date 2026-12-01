@@ -5,7 +5,7 @@
   {
     @* تصویر کارت جای آیکن را می‌گیرد؛ شمار اعلان و نشان ورود یکپارچه روی گوشه‌های تصویر می‌نشینند و نام و توضیح به‌جای «ورود به سامانه» در نوار پایین کارت است. *@
     <div class="sys-media">
-      <img src="/Applications/Image/@app.ApplicationId?v=@app.ImageVersion" alt="" loading="lazy" />
+      <img src="/Applications/Image/@app.ApplicationId?v=@app.ImageVersion&amp;style=glass" alt="" loading="lazy" />
       @if (app.UnreadCount > 0) { <span class="sys-unread sys-unread--over">@app.UnreadCount جدید</span> }
       @if (app.SingleSignOn) { <span class="sys-sso sys-sso--over" title="با حساب اینترانت و بدون ورود دوباره باز می‌شود"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>ورود یکپارچه</span> }
     </div>

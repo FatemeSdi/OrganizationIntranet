@@ -37,12 +37,18 @@ public sealed class PublicController(ApplicationCatalogService applications, Pub
     [HttpGet("library")]
     public Task<LibraryCatalogDto> Library(string? group = null, int? category = null, string? q = null, bool documents = false) => library.CatalogAsync(group, category, q, documents);
 
-    /// <summary>دانلود فایل یک سند فعال؛ همیشه attachment با نوع محتوای تعیین‌شده توسط سرور و nosniff. سند ناموجود یا غیرفعال یا بدون فایل «یافت نشد» است.</summary>
+    /// <summary>دانلود سند فعال با نوع محتوای تعیین‌شده توسط سرور. فایل اداره برق در صورت درخواست می‌تواند در مرورگر باز شود.</summary>
     [HttpGet("library/documents/{id:long}/file"), EnableRateLimiting("public-media")]
-    public async Task<IActionResult> LibraryFile(long id)
+    public async Task<IActionResult> LibraryFile(long id, bool inline = false)
     {
         var (document, contentType, content) = await library.OpenAsync(id);
         Response.Headers["X-Content-Type-Options"] = "nosniff";
+        if (inline && LibraryRules.IsElectricalDepartmentPdf(document) && contentType == "application/pdf")
+        {
+            Response.Headers.ContentDisposition = "inline; filename=p100.pdf";
+            Response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
+            return File(content, contentType);
+        }
         return File(content, contentType, document.FileName);
     }
 

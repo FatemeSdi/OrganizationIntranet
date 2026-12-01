@@ -48,7 +48,8 @@ public class EditModel(ApiClient api, IConfiguration configuration) : PageModel
         if (IsNew) return NotFound();
         try
         {
-            var file = await api.GetFileAsync($"api/admin/library/documents/{Id}/file");
+            var file = await api.GetFileStreamAsync($"api/admin/library/documents/{Id}/file");
+            Response.ContentLength = file.ContentLength;
             return File(file.Content, file.ContentType, file.FileName ?? "document");
         }
         catch (ApiException ex) when ((int)ex.Status == 404) { return NotFound(); }

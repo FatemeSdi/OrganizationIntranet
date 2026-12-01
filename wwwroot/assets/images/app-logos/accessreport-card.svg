@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="576" viewBox="0 0 1200 576" role="img">
 <title>مدیریت تردد</title>
-<rect width="1200" height="576" fill="#F7F4EC"/><g fill="#E9E5D8"><rect x="-170" y="320" width="440" height="150" rx="42" transform="rotate(-45 50 395)"/><rect x="930" y="-30" width="440" height="150" rx="42" transform="rotate(-45 1150 45)"/></g>
 <g transform="translate(600 288) scale(1.12) translate(-600 -349)">
 <rect x="350" y="456" width="500" height="12" rx="6" fill="#D9D4C4"/>
 <rect x="380" y="300" width="88" height="156" rx="18" fill="#123A5C"/><rect x="392" y="290" width="64" height="18" rx="9" fill="#0A2036"/><circle cx="424" cy="262" r="26" fill="#D6A24C" stroke="#F7F4EC" stroke-width="7"/>

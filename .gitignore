@@ -366,10 +366,12 @@ FodyWeavers.xsd
 !/tools/
 /tools/*
 !/tools/Invoke-DatabaseScript.ps1
+!/tools/New-LegacyLibraryManifest.ps1
 !/tools/sql/
 /tools/sql/*
 !/tools/sql/001-publications-*.sql
 !/tools/sql/002-publications-integrity-*.sql
+!/tools/sql/reorder-legacy-library.sql
 
 # Version-controlled database design/migrations; generated backups and data exports remain excluded.
 !/database/

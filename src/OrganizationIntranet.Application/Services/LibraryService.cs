@@ -66,6 +66,22 @@ public sealed class LibraryService(ILibraryRepository repository, ILibraryFileSt
 
     // ----- نمایش عمومی -----
 
+    private static IEnumerable<LibraryCategory> Ancestors(LibraryCategory category, IReadOnlyDictionary<int, LibraryCategory> categories)
+    {
+        var visited = new HashSet<int> { category.CategoryId };
+        while (category.CategoryParentId is int parentId && visited.Add(parentId) && categories.TryGetValue(parentId, out var parent))
+        {
+            yield return parent;
+            category = parent;
+        }
+    }
+
+    private async Task EnsurePublicCategoryAsync(LibraryCategory category)
+    {
+        var categories = (await repository.AllCategoriesAsync()).ToDictionary(c => c.Category.CategoryId, c => c.Category);
+        if (Ancestors(category, categories).Any(c => !c.IsActive)) throw new KeyNotFoundException();
+    }
+
     /// <summary>
     /// دسته‌های دارای سند فعال با شمار سندهای منطبق و (اگر includeDocuments) خود سندها. group، categoryId و جست‌وجو (عنوان، توضیح، نام دسته و نام فایل) را اعمال می‌کند؛
     /// بخش یا جست‌وجوی نامعتبر رد می‌شود. سند دسته‌ی غیرفعال یا سند غیرفعال هرگز برنمی‌گردد.
@@ -75,23 +91,41 @@ public sealed class LibraryService(ILibraryRepository repository, ILibraryFileSt
         if (group is not null && !LibraryGroups.IsValid(group)) throw new ArgumentException("بخش کتابخانه معتبر نیست");
         if (search?.Length > LibraryRules.MaxSearchLength) throw new ArgumentException("جست‌وجو حداکثر ۱۰۰ نویسه است");
         var needle = string.IsNullOrWhiteSpace(search) ? null : Normalize(search);
+        var allCategories = (await repository.AllCategoriesAsync()).ToDictionary(c => c.Category.CategoryId, c => c.Category);
+        var ancestors = allCategories.Values.ToDictionary(c => c.CategoryId, c => Ancestors(c, allCategories).ToArray());
         var documents = (await repository.PublicDocumentsAsync())
-            .Where(d => (group is null || d.Category.GroupCode == group) && (categoryId is null || d.CategoryId == categoryId)
+            .Where(d => (group is null || d.Category.GroupCode == group)
+                && ancestors[d.CategoryId].All(c => c.IsActive)
+                && (categoryId is null || d.CategoryId == categoryId || ancestors[d.CategoryId].Any(c => c.CategoryId == categoryId))
                 && (needle is null || Normalize(d.Title).Contains(needle, StringComparison.Ordinal) || Normalize(d.Description).Contains(needle, StringComparison.Ordinal)
+                    || ancestors[d.CategoryId].Any(c => Normalize(c.Title).Contains(needle, StringComparison.Ordinal))
                     || Normalize(d.Category.Title).Contains(needle, StringComparison.Ordinal) || Normalize(d.FileName).Contains(needle, StringComparison.Ordinal)))
             .ToList();
         var counts = documents.GroupBy(d => d.CategoryId).ToDictionary(g => g.Key, g => g.Count());
-        var categories = (await repository.PublicCategoriesAsync()).Where(c => counts.ContainsKey(c.Category.CategoryId))
-            .OrderBy(c => c.Category.GroupCode).ThenBy(c => c.Category.DisplayOrder).ThenBy(c => c.Category.CategoryId)
-            .Select(c => new LibraryCategoryDto(c.Category.CategoryId, c.Category.GroupCode, c.Category.Title, counts[c.Category.CategoryId])).ToList();
+        var visible = counts.Keys.Concat(counts.Keys.SelectMany(id => ancestors[id].Select(c => c.CategoryId))).ToHashSet();
+        var children = allCategories.Values.Where(c => visible.Contains(c.CategoryId))
+            .OrderBy(c => c.GroupCode).ThenBy(c => c.DisplayOrder).ThenBy(c => c.CategoryId)
+            .ToLookup(c => c.CategoryParentId);
+        var categories = new List<LibraryCategoryDto>();
+        void Visit(int? parentId)
+        {
+            foreach (var c in children[parentId])
+            {
+                categories.Add(new(c.CategoryId, c.GroupCode, c.Title, counts.GetValueOrDefault(c.CategoryId), c.CategoryParentId, c.DisplayOrder));
+                Visit(c.CategoryId);
+            }
+        }
+        Visit(null);
+        var rank = categories.Select((c, i) => (c.CategoryId, Rank: i)).ToDictionary(x => x.CategoryId, x => x.Rank);
         return new(categories, includeDocuments
-            ? documents.OrderBy(d => d.Category.GroupCode).ThenBy(d => d.Category.DisplayOrder).ThenBy(d => d.Title, StringComparer.Ordinal).Select(Map).ToList() : [], documents.Count);
+            ? documents.OrderBy(d => rank.GetValueOrDefault(d.CategoryId, int.MaxValue)).ThenBy(d => d.Title, StringComparer.Ordinal).ThenBy(d => d.DocumentId).Select(Map).ToList() : [], documents.Count);
     }
 
     /// <summary>سند فعال برای دانلود و جریان فایلش. سند ناموجود، غیرفعال یا بدون فایل روی دیسک «یافت نشد» است.</summary>
     public async Task<(LibraryDocumentDto Document, string ContentType, Stream Content)> OpenAsync(long id)
     {
         var document = await repository.FindPublicDocumentAsync(id) ?? throw new KeyNotFoundException();
+        await EnsurePublicCategoryAsync(document.Category);
         var stream = files.OpenRead(document.StoredName) ?? throw new KeyNotFoundException();
         return (Map(document), document.ContentType, stream);
     }
@@ -105,6 +139,7 @@ public sealed class LibraryService(ILibraryRepository repository, ILibraryFileSt
     {
         var document = forAdmin ? await repository.FindDocumentAsync(id) : await repository.FindPublicDocumentAsync(id);
         if (document is null || !LibraryRules.CanPreview(Extension(document.FileName), document.SizeBytes)) throw new KeyNotFoundException();
+        if (!forAdmin) await EnsurePublicCategoryAsync(document.Category);
         return (document.ContentType, files.OpenRead(document.StoredName) ?? throw new KeyNotFoundException());
     }
 
@@ -118,7 +153,7 @@ public sealed class LibraryService(ILibraryRepository repository, ILibraryFileSt
 
     public async Task<List<LibraryCategoryAdminDto>> CategoriesAsync() => (await repository.AllCategoriesAsync())
         .OrderBy(c => c.Category.GroupCode).ThenBy(c => c.Category.DisplayOrder).ThenBy(c => c.Category.CategoryId)
-        .Select(c => new LibraryCategoryAdminDto(c.Category.CategoryId, c.Category.GroupCode, c.Category.Title, c.Category.DisplayOrder, c.Category.IsActive, c.DocumentCount)).ToList();
+        .Select(c => new LibraryCategoryAdminDto(c.Category.CategoryId, c.Category.GroupCode, c.Category.Title, c.Category.DisplayOrder, c.Category.IsActive, c.DocumentCount, c.Category.CategoryParentId)).ToList();
 
     private async Task ApplyAsync(LibraryCategory category, LibraryCategoryRequest request)
     {
@@ -126,7 +161,16 @@ public sealed class LibraryService(ILibraryRepository repository, ILibraryFileSt
         var title = RequiredText(request.Title, LibraryRules.MaxCategoryTitleLength, "عنوان دسته");
         if (request.DisplayOrder is < 0 or > 10000) throw new ArgumentException("ترتیب نمایش باید بین ۰ تا ۱۰۰۰۰ باشد");
         if (await repository.CategoryTitleTakenAsync(request.GroupCode!, title, category.CategoryId == 0 ? null : category.CategoryId)) throw new ArgumentException("در این بخش دسته‌ای با همین عنوان هست");
+        var categories = (await repository.AllCategoriesAsync()).ToDictionary(c => c.Category.CategoryId, c => c.Category);
+        if (request.CategoryParentId is int parentId &&
+            (!categories.TryGetValue(parentId, out var parent) || parent.GroupCode != request.GroupCode ||
+             parentId == category.CategoryId || Ancestors(parent, categories).Any(c => c.CategoryId == category.CategoryId)))
+            throw new ArgumentException("دستهٔ والد باید در همین بخش باشد و زیرمجموعهٔ این دسته نباشد");
+        if (category.CategoryId != 0 && category.GroupCode != request.GroupCode &&
+            categories.Values.Any(c => c.CategoryParentId == category.CategoryId))
+            throw new ArgumentException("بخش دسته‌ای که زیرمجموعه دارد قابل تغییر نیست");
         category.GroupCode = request.GroupCode!; category.Title = title; category.DisplayOrder = request.DisplayOrder; category.IsActive = request.IsActive;
+        category.CategoryParentId = request.CategoryParentId;
     }
     public async Task CreateCategoryAsync(LibraryCategoryRequest request)
     {
@@ -143,6 +187,8 @@ public sealed class LibraryService(ILibraryRepository repository, ILibraryFileSt
     {
         var category = await repository.FindCategoryAsync(id) ?? throw new KeyNotFoundException();
         if (await repository.DocumentCountAsync(id) > 0) throw new ArgumentException("این دسته سند دارد؛ ابتدا سندها را جابه‌جا یا حذف کنید، یا دسته را غیرفعال کنید");
+        if ((await repository.AllCategoriesAsync()).Any(c => c.Category.CategoryParentId == id))
+            throw new ArgumentException("این دسته زیرمجموعه دارد");
         repository.RemoveCategory(category); await repository.SaveAsync();
     }
 
@@ -171,6 +217,9 @@ public sealed class LibraryService(ILibraryRepository repository, ILibraryFileSt
         if (!SignatureMatches(ext, head.AsSpan(0, read))) throw new ArgumentException("محتوای فایل با پسوند آن نمی‌خواند");
         return (ext, contentType, name);
     }
+
+    public static void ValidateFile(string? fileName, Stream content, long length, long maxBytes)
+        => Inspect(fileName, content, length, maxBytes);
 
     private async Task<(string StoredName, byte[] Hash, long Size)> StoreAsync(Stream content, long maxBytes, CancellationToken cancellationToken)
     {

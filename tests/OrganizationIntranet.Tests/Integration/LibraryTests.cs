@@ -18,9 +18,9 @@ public sealed partial class PortalSmokeTests
     private static readonly byte[] PdfBytes = Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
     private static readonly byte[] ZipBytes = [0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8];
 
-    private async Task<int> AddCategory(string group, string title, int order = 0, bool active = true)
+    private async Task<int> AddCategory(string group, string title, int order = 0, bool active = true, int? parentId = null)
     {
-        var response = await client.PostAsJsonAsync("/api/admin/library/categories", new LibraryCategoryRequest(group, title, order, active));
+        var response = await client.PostAsJsonAsync("/api/admin/library/categories", new LibraryCategoryRequest(group, title, order, active, parentId));
         response.EnsureSuccessStatusCode();
         return (await client.GetFromJsonAsync<List<LibraryCategoryAdminDto>>("/api/admin/library/categories"))!.Single(c => c.GroupCode == group && c.Title == title).CategoryId;
     }
@@ -75,6 +75,39 @@ public sealed partial class PortalSmokeTests
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/admin/library/categories/{rules}/delete", null)).StatusCode);          // سند دارد
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/admin/library/categories/{forms}/delete", null)).StatusCode);                  // خالی است
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/admin/library/categories/{forms}/delete", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Library_hierarchy_orders_siblings_filters_descendants_and_hides_inactive_subtrees()
+    {
+        await Login();
+        const string group = LibraryGroups.Rules;
+        var parent = await AddCategory(group, "مقررات بندر", 10);
+        var first = await AddCategory(group, "نخست", 20, parentId: parent);
+        var second = await AddCategory(group, "دوم", 10, parentId: parent);
+        var firstDocument = await UploadDocument(first, "آیین‌نامه");
+        var secondDocument = await UploadDocument(second, "دستورالعمل");
+        using var visitor = VisitorWithClientKey();
+
+        var catalogUrl = $"/api/public/library?category={parent}&documents=true";
+        var catalog = (await visitor.GetFromJsonAsync<LibraryCatalogDto>(catalogUrl))!;
+        Assert.Equal([parent, second, first], catalog.Categories.Select(c => c.CategoryId));
+        Assert.Equal([secondDocument, firstDocument], catalog.Documents.Select(d => d.DocumentId));
+        Assert.Equal(0, catalog.Categories[0].DocumentCount);
+
+        var parentUrl = $"/api/admin/library/categories/{parent}";
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(parentUrl,
+            new LibraryCategoryRequest(group, "مقررات بندر", CategoryParentId: first))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(parentUrl + "/delete", null)).StatusCode);
+        (await client.PostAsJsonAsync($"/api/admin/library/categories/{first}",
+            new LibraryCategoryRequest(group, "نخست", 5, CategoryParentId: parent))).EnsureSuccessStatusCode();
+        catalog = (await visitor.GetFromJsonAsync<LibraryCatalogDto>(catalogUrl))!;
+        Assert.Equal([firstDocument, secondDocument], catalog.Documents.Select(d => d.DocumentId));
+
+        (await client.PostAsJsonAsync(parentUrl,
+            new LibraryCategoryRequest(group, "مقررات بندر", IsActive: false))).EnsureSuccessStatusCode();
+        Assert.Empty((await visitor.GetFromJsonAsync<LibraryCatalogDto>(catalogUrl))!.Documents);
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"/api/public/library/documents/{firstDocument}/file")).StatusCode);
     }
 
     [Fact]
@@ -233,12 +266,15 @@ public sealed partial class PortalSmokeTests
         Assert.Contains("pp-site", overview);
         Assert.Contains("دستورالعمل‌ها", overview);
         Assert.Contains($"href=\"/Library?group=rules&category={rules}\"", overview);                                      // کارت دسته به فهرست سندها می‌رود
-        Assert.DoesNotContain("دستورالعمل ایمنی", overview);                                                                // نمای کلی فقط دسته‌ها را نشان می‌دهد
+        Assert.Contains("دستورالعمل ایمنی", overview);
         foreach (var g in LibraryGroups.All) Assert.Contains($"href=\"/Library?group={g.Code}\"", overview);
 
         var group = WebUtility.HtmlDecode(await anonymous.GetStringAsync("/Library?group=rules"));
+        Assert.Contains("<select name=\"category\"", group);
+        Assert.DoesNotContain("pp-lib-cats", group);
         Assert.Contains("دستورالعمل ایمنی", group);
-        Assert.Contains("راهنمای ایمنی بندر", group);
+        Assert.DoesNotContain("راهنمای ایمنی بندر", group);
+        Assert.Contains("safety.pdf ·", group);
         Assert.DoesNotContain("فرم رایانه", group);
         Assert.Contains($"href=\"/Library/Download/{docId}\"", group);
 
@@ -258,11 +294,87 @@ public sealed partial class PortalSmokeTests
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("/Library/Download/99999")).StatusCode);
 
         var home = WebUtility.HtmlDecode(await anonymous.GetStringAsync("/Portal"));
+        Assert.Contains("aria-controls=\"supportModal\" data-portal-support>تماس با فناوری اطلاعات", home);
+        Assert.Contains("<dialog id=\"supportModal\"", home);
+        Assert.Contains("۴۶۴۷", home);
         var section = home[home.IndexOf("id=\"quicklinks\"", StringComparison.Ordinal)..];
         section = section[..section.IndexOf("</section>", StringComparison.Ordinal)];
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(section, "class=\"ql-all\""));                         // یک دکمه برای کل بخش
         Assert.Contains("class=\"ql-all\" href=\"/Library\"", section);
         Assert.Contains($"href=\"/Library?group=rules&category={rules}\"", section);                                      // هر دسته به نتیجه‌ی خودش
+    }
+
+    [Fact]
+    public async Task Portal_library_limits_category_choices_to_the_current_branch_and_paginates_documents()
+    {
+        await Login();
+        var root = await AddCategory(LibraryGroups.Rules, "والد");
+        var child = await AddCategory(LibraryGroups.Rules, "زیرمجموعه", parentId: root);
+        var sibling = await AddCategory(LibraryGroups.Rules, "شاخه دیگر");
+        await UploadDocument(sibling, "مدرک دیگر");
+        for (var i = 1; i <= 11; i++) await UploadDocument(child, $"مدرک نمونه {i:D2}");
+
+        using var portal = Ui<PortalEntry::Program>("Portal");
+        using var browser = portal.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var overview = await browser.GetStringAsync("/Library");
+        Assert.Equal(10, System.Text.RegularExpressions.Regex.Matches(overview, "/Library/Download/").Count);
+        var url = $"/Library?group=rules&category={root}";
+        var first = WebUtility.HtmlDecode(await browser.GetStringAsync(url));
+        Assert.Contains($"<option value=\"{child}\"", first);
+        Assert.DoesNotContain($"<option value=\"{sibling}\"", first);
+        Assert.Equal(10, System.Text.RegularExpressions.Regex.Matches(first, "/Library/Download/").Count);
+        Assert.Contains("صفحهٔ ۱ از ۲", first);
+        var second = WebUtility.HtmlDecode(await browser.GetStringAsync(url + "&pageNumber=2"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(second, "/Library/Download/"));
+        Assert.Contains("مدرک نمونه 11", second);
+    }
+
+    [Fact]
+    public async Task Portal_library_separates_isms_and_omits_empty_root_options()
+    {
+        await Login();
+        var rules = await AddCategory(LibraryGroups.Rules, "قوانین و مقررات");
+        var conventions = await AddCategory(LibraryGroups.Rules, "کنوانسیون‌ها", parentId: rules);
+        var isms = await AddCategory(LibraryGroups.Rules, "سیستم مدیریت امنیت اطلاعات");
+        var policies = await AddCategory(LibraryGroups.Rules, "خط‌مشی‌ها", parentId: isms);
+        await UploadDocument(conventions, "سند کنوانسیون");
+        await UploadDocument(policies, "سند خط‌مشی");
+        using var portal = Ui<PortalEntry::Program>("Portal");
+        using var browser = portal.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+        var regulations = WebUtility.HtmlDecode(await browser.GetStringAsync("/Library?group=rules"));
+        Assert.Contains($"category={isms}", regulations);
+        Assert.Contains($"<option value=\"{conventions}\"", regulations);
+        Assert.DoesNotContain($"<option value=\"{rules}\"", regulations);
+        Assert.DoesNotContain($"<option value=\"{policies}\"", regulations);
+        Assert.DoesNotContain("سند خط‌مشی", regulations);
+
+        var security = WebUtility.HtmlDecode(await browser.GetStringAsync($"/Library?group=rules&category={isms}"));
+        Assert.Contains($"<option value=\"{policies}\"", security);
+        Assert.Contains("سند خط‌مشی", security);
+        Assert.DoesNotContain("سند کنوانسیون", security);
+    }
+
+    [Fact]
+    public async Task Portal_library_electrical_category_opens_the_pdf_directly()
+    {
+        await Login();
+        var electrical = await AddCategory(LibraryGroups.Forms, "اداره برق و تأسیسات");
+        var pdf = await UploadDocument(electrical, "فرم برق", "p100.pdf");
+        var other = await AddCategory(LibraryGroups.Forms, "فرم‌های دیگر");
+        var otherPdf = await UploadDocument(other, "فرم نمونه", "p100.pdf");
+        using var portal = Ui<PortalEntry::Program>("Portal");
+        using var browser = portal.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+
+        var category = await browser.GetAsync($"/Library?group=forms&category={electrical}");
+        Assert.Equal(HttpStatusCode.Redirect, category.StatusCode);
+        Assert.Equal($"/Library/Download/{pdf}?handler=View", category.Headers.Location?.OriginalString);
+        var view = await browser.GetAsync(category.Headers.Location);
+        Assert.Equal("application/pdf", view.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("inline", view.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal(PdfBytes, await view.Content.ReadAsByteArrayAsync());
+        var download = await browser.GetAsync($"/Library/Download/{otherPdf}?handler=View");
+        Assert.Equal("attachment", download.Content.Headers.ContentDisposition?.DispositionType);
     }
 
     [Fact]
@@ -322,6 +434,25 @@ public sealed partial class PortalSmokeTests
             { ["GroupCode"] = "rules", ["Title"] = "آیین‌نامه‌ها", ["DisplayOrder"] = "2", ["__RequestVerificationToken"] = token }));
             Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
             Assert.Contains("آیین‌نامه‌ها", WebUtility.HtmlDecode(await browser.GetStringAsync("/Admin/Library/Categories")));
+            var filtered = WebUtility.HtmlDecode(await browser.GetStringAsync("/Admin/Library/Categories?section=rules&search=" + Uri.EscapeDataString("آیین")));
+            Assert.Contains("value=\"آیین‌نامه‌ها\" class=\"form-control\"", filtered);
+            Assert.DoesNotContain($"id=\"cat-{category}\"", filtered);
+            var mismatched = WebUtility.HtmlDecode(await browser.GetStringAsync($"/Admin/Library?group=rules&categoryId={category}"));
+            Assert.DoesNotContain("فرم تعمیر", mismatched);
+            Assert.Contains("data-library-options", mismatched);
+
+            var sectionCreated = await browser.PostAsync("/Admin/Library/Categories?handler=CreateSection", new FormUrlEncodedContent(new Dictionary<string, string>
+            { ["SectionTitle"] = "بخش آزمایشی", ["__RequestVerificationToken"] = token }));
+            Assert.Equal(HttpStatusCode.Redirect, sectionCreated.StatusCode);
+            var sections = (await client.GetFromJsonAsync<List<LibraryCategoryAdminDto>>("/api/admin/library/categories"))!;
+            var root = Assert.Single(sections, c => c.Title == "بخش آزمایشی");
+            Assert.Null(root.CategoryParentId);
+            Assert.Contains($"newSectionId={root.CategoryId}", sectionCreated.Headers.Location?.OriginalString);
+            var childCreated = await browser.PostAsync("/Admin/Library/Categories?handler=Create", new FormUrlEncodedContent(new Dictionary<string, string>
+            { ["NewCategorySection"] = $"root:{root.CategoryId}", ["Title"] = "زیرمجموعهٔ آزمایشی", ["__RequestVerificationToken"] = token }));
+            Assert.Equal(HttpStatusCode.Redirect, childCreated.StatusCode);
+            sections = (await client.GetFromJsonAsync<List<LibraryCategoryAdminDto>>("/api/admin/library/categories"))!;
+            Assert.Equal(root.CategoryId, Assert.Single(sections, c => c.Title == "زیرمجموعهٔ آزمایشی").CategoryParentId);
 
             var removed = await browser.PostAsync($"/Admin/Library?handler=Delete&id={id}", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }));
             Assert.Equal(HttpStatusCode.Redirect, removed.StatusCode);

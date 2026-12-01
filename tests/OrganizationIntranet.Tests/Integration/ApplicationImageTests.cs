@@ -154,7 +154,7 @@ public sealed partial class PortalSmokeTests
             using var portal = Ui<PortalEntry::Program>("Portal");
             using var visitor = portal.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
             var html = await visitor.GetStringAsync("/Portal");
-            var src = Regex.Match(html, $"src=\"(/Applications/Image/{withImage}\\?v=\\d+)\"").Groups[1].Value;
+            var src = Regex.Match(WebUtility.HtmlDecode(html), $"src=\"(/Applications/Image/{withImage}\\?v=\\d+&style=glass)\"").Groups[1].Value;
             Assert.NotEmpty(src);
             Assert.Contains("class=\"sys-media\"", html);
             // قواعد CSS نوار پایین باید از قواعد عمومی کارت (.go و p) قوی‌تر باشند؛ وگرنه قد کارت دارای تصویر به‌هم می‌ریزد

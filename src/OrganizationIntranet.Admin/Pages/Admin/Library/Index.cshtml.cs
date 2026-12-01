@@ -22,6 +22,11 @@ public class IndexModel(ApiClient api) : PageModel
     private async Task LoadAsync()
     {
         Categories = await api.GetAsync<List<LibraryCategoryAdminDto>>("api/admin/library/categories");
+        if (CategoryId is int selected && !Categories.Any(c => c.CategoryId == selected && (string.IsNullOrEmpty(Group) || c.GroupCode == Group)))
+        {
+            CategoryId = null;
+            ModelState.Remove(nameof(CategoryId));
+        }
         var query = new List<string> { $"page={Math.Max(1, PageNumber)}" };
         if (!string.IsNullOrEmpty(Group)) query.Add("group=" + Uri.EscapeDataString(Group));
         if (CategoryId is { } category) query.Add($"category={category}");

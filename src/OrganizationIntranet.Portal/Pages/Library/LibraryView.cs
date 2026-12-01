@@ -19,6 +19,49 @@ public static class LibraryView
     /// <summary>تب «همه» بدون جست‌وجو فقط پیش‌نمایش دسته‌های هر بخش را نشان می‌دهد.</summary>
     public const int PreviewLimit = 6;
 
+    public static IEnumerable<(string GroupCode, string Title, int? RootId, List<LibraryCategoryDto> Items)> Sections(IReadOnlyList<LibraryCategoryDto> categories)
+    {
+        var children = categories.ToLookup(c => c.CategoryParentId);
+        var roots = children[null].OrderBy(c => c.DisplayOrder).ThenBy(c => c.CategoryId).ToList();
+        foreach (var root in roots.Where(c => children.Contains(c.CategoryId)))
+            yield return (root.GroupCode, root.Title, root.CategoryId, children[root.CategoryId].ToList());
+        foreach (var group in LibraryGroups.All)
+        {
+            var standalone = roots.Where(c => c.GroupCode == group.Code && !children.Contains(c.CategoryId)).ToList();
+            if (standalone.Count > 0) yield return (group.Code, group.Title, null, standalone);
+        }
+    }
+
+    public static HashSet<int> Subtree(int rootId, IReadOnlyList<LibraryCategoryDto> categories)
+    {
+        var children = categories.ToLookup(c => c.CategoryParentId);
+        var ids = new HashSet<int> { rootId };
+        var remaining = new Queue<int>(ids);
+        while (remaining.TryDequeue(out var id))
+            foreach (var child in children[id])
+                if (ids.Add(child.CategoryId)) remaining.Enqueue(child.CategoryId);
+        return ids;
+    }
+
+    public static int DocumentCount(LibraryCategoryDto category, IReadOnlyList<LibraryCategoryDto> categories)
+    {
+        var ids = Subtree(category.CategoryId, categories);
+        return categories.Where(c => ids.Contains(c.CategoryId)).Sum(c => c.DocumentCount);
+    }
+
+    public static string CategoryPath(LibraryCategoryDto category, IReadOnlyDictionary<int, LibraryCategoryDto> categories)
+    {
+        var parts = new Stack<string>();
+        var visited = new HashSet<int>();
+        while (visited.Add(category.CategoryId))
+        {
+            parts.Push(category.Title);
+            if (category.CategoryParentId is not int id || !categories.TryGetValue(id, out var parent)) break;
+            category = parent;
+        }
+        return string.Join(" / ", parts);
+    }
+
     /// <summary>عدد با ارقام فارسی.</summary>
     public static string Fa(long number) => string.Concat(number.ToString().Select(c => c is >= '0' and <= '9' ? (char)('۰' + (c - '0')) : c));
 

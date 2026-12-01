@@ -7,7 +7,8 @@
     ViewData["PortalNav"] = "library";
     Layout = "_LayoutPortal";
     var filtered = Model.Q is not null || Model.Group is not null || Model.Category is not null;
-    var total = Model.IsOverview ? Model.CountAll : Model.Documents.Count;
+    var total = Model.TotalDocuments;
+    var categoriesById = Model.Categories.ToDictionary(c => c.CategoryId);
 }
 @section Styles {
     <style>
@@ -15,6 +16,7 @@
         .pp-lib-group h2 { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 800; color: var(--navy-900); margin: 0 0 12px; }
         .pp-lib-group h2 svg { width: 20px; height: 20px; color: var(--gold-600); flex-shrink: 0; }
         .pp-lib-group h2 small { font-size: 12px; font-weight: 600; color: var(--ink-500); }
+        .pp-lib-selected-category { font-size: 14px; font-weight: 800; color: var(--ink-700); }
         .pp-lib-group h3 { font-size: 14px; font-weight: 800; color: var(--ink-700); margin: 16px 0 8px; }
         .pp-lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
         .pp-lib-item { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
@@ -29,15 +31,18 @@
         .pp-lib-doc .pp-lib-thumb { flex-shrink: 0; width: 56px; height: 56px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--sand-100); }
         .pp-lib-doc .pp-lib-body { flex: 1; min-width: 0; }
         .pp-lib-doc b { display: block; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
-        .pp-lib-doc p { margin: 2px 0 0; font-size: 12.5px; color: var(--ink-500); overflow-wrap: anywhere; }
         .pp-lib-doc small { display: block; margin-top: 4px; font-size: 11.5px; color: var(--ink-500); }
         .pp-lib-doc .pp-btn { flex-shrink: 0; }
         .pp-lib-more { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 13px; font-weight: 700; color: var(--blue-600); }
         .pp-lib-more svg { width: 14px; height: 14px; transform: scaleX(-1); }
         .pp-lib-more:hover { color: var(--navy-900); }
-        .pp-lib-cats { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
-        .pp-lib-cats a { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 12.5px; color: var(--ink-700); }
-        .pp-lib-cats a.active { background: var(--navy-900); color: #fff; border-color: var(--navy-900); }
+        .pp-lib-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-block-end: 8px; }
+        .pp-lib-filter .pp-input, .pp-lib-filter .pp-select { width: clamp(12rem, 24vw, 21rem); max-width: 100%; font: inherit; }
+        .pp-lib-filter .pp-select { width: clamp(16rem, 36vw, 30rem); }
+        @@media (max-width: 575px) {
+            .pp-lib-filter { width: 100%; }
+            .pp-lib-filter .pp-select, .pp-lib-filter .pp-input { width: 100%; }
+        }
         @@media (max-width: 575px) { .pp-lib-doc { flex-wrap: wrap; } .pp-lib-doc .pp-btn { width: 100%; justify-content: center; } }
     </style>
 }
@@ -48,12 +53,29 @@
             <a asp-route-q="@Model.Q" class="@(Model.Group is null ? "active" : null)" aria-current="@(Model.Group is null ? "page" : null)">همه <span class="pp-tab-count">@LibraryView.Fa(Model.CountAll)</span></a>
             @foreach (var g in LibraryGroups.All)
             {
-                <a asp-route-group="@g.Code" asp-route-q="@Model.Q" class="@(Model.Group == g.Code ? "active" : null)" aria-current="@(Model.Group == g.Code ? "page" : null)">@g.Title <span class="pp-tab-count">@LibraryView.Fa(Model.Count(g.Code))</span></a>
+                var active = Model.Group == g.Code && Model.CurrentExtraSection is null;
+                <a asp-route-group="@g.Code" asp-route-q="@Model.Q" class="@(active ? "active" : null)" aria-current="@(active ? "page" : null)">@g.Title <span class="pp-tab-count">@LibraryView.Fa(Model.Count(g.Code))</span></a>
+                @foreach (var section in Model.ExtraSections.Where(c => c.GroupCode == g.Code))
+                {
+                    var sectionActive = Model.CurrentExtraSection?.CategoryId == section.CategoryId;
+                    <a asp-route-group="@g.Code" asp-route-category="@(section.CategoryId)" asp-route-q="@Model.Q" class="@(sectionActive ? "active" : null)" aria-current="@(sectionActive ? "page" : null)">@(section.Title) <span class="pp-tab-count">@LibraryView.Fa(Model.CountSection(section.CategoryId))</span></a>
+                }
             }
         </nav>
-        <form method="get" class="pp-pub-search" role="search">
+        <form method="get" class="pp-lib-filter" role="search">
             @if (Model.Group is not null) { <input type="hidden" name="group" value="@Model.Group" /> }
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            @if (Model.CategoryOptions.Count > 0)
+            {
+                <select name="category" class="pp-select" aria-label="دسته‌بندی" data-submit-on-change>
+                    @if (Model.Category is null) { <option value="">همه‌ی دسته‌های این بخش</option> }
+                    else if (!Model.CategoryOptions.Any(c => c.CategoryId == Model.Category))
+                    { <option value="@Model.Category">همه‌ی دسته‌های این بخش</option> }
+                    @foreach (var c in Model.CategoryOptions)
+                    {
+                        <option value="@c.CategoryId" selected="@(Model.Category == c.CategoryId)">@c.Title (@LibraryView.Fa(LibraryView.DocumentCount(c, Model.Categories)))</option>
+                    }
+                </select>
+            }
             <input name="q" value="@Model.Q" type="search" maxlength="@LibraryRules.MaxSearchLength" class="pp-input" placeholder="جست‌وجو در قوانین، انتشارات و فرم‌ها" aria-label="جست‌وجو در قوانین، انتشارات و فرم‌ها" />
             <button type="submit" class="pp-btn pp-btn-primary pp-btn-sm">جست‌وجو</button>
         </form>
@@ -72,29 +94,30 @@
             <b>@(Model.Q is null ? "هنوز سندی منتشر نشده است" : "موردی مطابق جست‌وجوی شما یافت نشد")</b>
         </div>
     }
-    else if (Model.IsOverview)
+    @if (Model.HasAnyContent && Model.IsOverview && Model.PageNumber == 1)
     {
         <div class="pp-lib-groups">
-            @foreach (var g in LibraryGroups.All)
+            @foreach (var categorySection in LibraryView.Sections(Model.Categories))
             {
-                var categories = Model.Categories.Where(c => c.GroupCode == g.Code).ToList();
-                if (categories.Count == 0) { continue; }
-                <section class="pp-lib-group" id="@g.Code" aria-labelledby="@($"lib-{g.Code}")">
-                    <h2 id="@($"lib-{g.Code}")"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">@Html.Raw(LibraryView.Icon(g.Code))</svg>@g.Title <small>(@LibraryView.Fa(categories.Sum(c => c.DocumentCount)) سند)</small></h2>
+                var categories = categorySection.Items;
+                var labelId = $"lib-{categorySection.GroupCode}-{categorySection.RootId}";
+                var count = categorySection.RootId is int rootId ? LibraryView.DocumentCount(categoriesById[rootId], Model.Categories) : categories.Sum(c => c.DocumentCount);
+                <section class="pp-lib-group" aria-labelledby="@labelId">
+                    <h2 id="@labelId"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">@Html.Raw(LibraryView.Icon(categorySection.GroupCode))</svg>@categorySection.Title <small>(@LibraryView.Fa(count) سند)</small></h2>
                     <ul class="pp-lib-grid">
                         @foreach (var c in categories.Take(LibraryView.PreviewLimit))
                         {
                             <li>
-                                <a class="pp-lib-item" asp-route-group="@g.Code" asp-route-category="@c.CategoryId">
-                                    <span class="pp-lib-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">@Html.Raw(LibraryView.Icon(g.Code))</svg></span>
-                                    <div><b>@c.Title</b><span>@LibraryView.Fa(c.DocumentCount) مدرک</span></div>
+                                <a class="pp-lib-item" asp-route-group="@categorySection.GroupCode" asp-route-category="@c.CategoryId">
+                                    <span class="pp-lib-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">@Html.Raw(LibraryView.Icon(categorySection.GroupCode))</svg></span>
+                                    <div><b>@c.Title</b><span>@LibraryView.Fa(LibraryView.DocumentCount(c, Model.Categories)) مدرک</span></div>
                                 </a>
                             </li>
                         }
                     </ul>
-                    @if (categories.Count > LibraryView.PreviewLimit)
+                    @if (categorySection.RootId.HasValue || categories.Count > LibraryView.PreviewLimit)
                     {
-                        <a asp-route-group="@g.Code" class="pp-lib-more">مشاهده‌ی همه‌ی @LibraryView.Fa(categories.Count) دسته‌ی «@g.Title»
+                        <a asp-route-group="@categorySection.GroupCode" asp-route-category="@categorySection.RootId" class="pp-lib-more">مشاهده‌ی همه‌ی موارد «@categorySection.Title»
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
                         </a>
                     }
@@ -102,26 +125,28 @@
             }
         </div>
     }
-    else
+    @if (Model.HasAnyContent)
     {
-        if (Model.Group is not null)
-        {
-            <div class="pp-lib-cats" aria-label="دسته‌ها">
-                <a asp-route-group="@Model.Group" asp-route-q="@Model.Q" class="@(Model.Category is null ? "active" : null)">همه‌ی دسته‌ها</a>
-                @foreach (var c in Model.Categories.Where(c => c.GroupCode == Model.Group))
-                {
-                    <a asp-route-group="@Model.Group" asp-route-category="@c.CategoryId" asp-route-q="@Model.Q" class="@(Model.Category == c.CategoryId ? "active" : null)">@c.Title <span class="pp-tab-count">@LibraryView.Fa(c.DocumentCount)</span></a>
-                }
-            </div>
-        }
         <div class="pp-lib-groups">
             @foreach (var byGroup in Model.DocumentsByGroup)
             {
                 <section class="pp-lib-group" id="@byGroup.Key" aria-labelledby="@($"lib-{byGroup.Key}")">
-                    <h2 id="@($"lib-{byGroup.Key}")"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">@Html.Raw(LibraryView.Icon(byGroup.Key))</svg>@LibraryGroups.Title(byGroup.Key) <small>(@LibraryView.Fa(byGroup.Count()) مورد)</small></h2>
-                    @foreach (var byCategory in byGroup.GroupBy(d => d.CategoryTitle))
+                    @{
+                        var sectionTitle = Model.CurrentExtraSection?.Title ?? LibraryGroups.Title(byGroup.Key);
+                        var selectedCategory = Model.Category is int selectedId ? categoriesById.GetValueOrDefault(selectedId) : null;
+                    }
+                    <h2 id="@($"lib-{byGroup.Key}")">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">@Html.Raw(LibraryView.Icon(byGroup.Key))</svg>
+                        <span>@sectionTitle@if (selectedCategory is not null && !LibraryGroups.IsDefaultRoot(byGroup.Key, selectedCategory.Title) && selectedCategory.CategoryId != Model.CurrentExtraSection?.CategoryId)
+                        { <span class="pp-lib-selected-category"> / @selectedCategory.Title</span> }</span>
+                        <small>(@LibraryView.Fa(byGroup.Count()) مورد)</small>
+                    </h2>
+                    @foreach (var byCategory in byGroup.GroupBy(d => d.CategoryId))
                     {
-                        <h3>@byCategory.Key</h3>
+                        @if (byCategory.Key != Model.Category)
+                        {
+                            <h3>@(categoriesById.TryGetValue(byCategory.Key, out var category) ? LibraryView.CategoryPath(category, categoriesById) : byCategory.First().CategoryTitle)</h3>
+                        }
                         <ul class="pp-lib-docs">
                             @foreach (var d in byCategory)
                             {
@@ -130,7 +155,6 @@
                                     else { <span class="pp-lib-ext" aria-hidden="true">@d.Extension.ToUpperInvariant()</span> }
                                     <div class="pp-lib-body">
                                         <b>@d.Title</b>
-                                        @if (!string.IsNullOrEmpty(d.Description)) { <p>@d.Description</p> }
                                         <small dir="ltr" style="text-align:start">@d.FileName · @LibraryView.Size(d.SizeBytes)</small>
                                     </div>
                                     <a class="pp-btn pp-btn-primary pp-btn-sm" href="/Library/Download/@d.DocumentId" aria-label="دانلود @d.Title">دانلود</a>
@@ -141,5 +165,25 @@
                 </section>
             }
         </div>
+        @if (Model.TotalPages > 1)
+        {
+            <div class="pp-pager">
+                <span>صفحهٔ @LibraryView.Fa(Model.PageNumber) از @LibraryView.Fa(Model.TotalPages)</span>
+                <nav aria-label="صفحه‌بندی اسناد">
+                    @if (Model.PageNumber > 1)
+                    {
+                        <a class="pp-btn pp-btn-sm" asp-route-group="@Model.Group" asp-route-category="@Model.Category" asp-route-q="@Model.Q" asp-route-pageNumber="@(Model.PageNumber - 1)">قبلی</a>
+                    }
+                    @if (Model.PageNumber < Model.TotalPages)
+                    {
+                        <a class="pp-btn pp-btn-sm" asp-route-group="@Model.Group" asp-route-category="@Model.Category" asp-route-q="@Model.Q" asp-route-pageNumber="@(Model.PageNumber + 1)">بعدی</a>
+                    }
+                </nav>
+            </div>
+        }
     }
 </section>
+
+@section Scripts {
+    <script src="~/js/library-filters.js" asp-append-version="true" defer></script>
+}

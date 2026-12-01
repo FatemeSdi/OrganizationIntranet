@@ -10,6 +10,21 @@
     var filtered = !string.IsNullOrEmpty(Model.Search) || !string.IsNullOrEmpty(Model.Group) || Model.CategoryId.HasValue || !string.IsNullOrEmpty(Model.Status);
     static string Size(long bytes) => bytes >= 1048576 ? $"{bytes / 1048576.0:0.#} مگابایت" : $"{Math.Max(1, bytes / 1024)} کیلوبایت";
 }
+@section Styles {
+    <style>
+        .library-document-table { table-layout: fixed; min-width: 64rem; }
+        .library-document-table .document-column { width: 39%; }
+        .library-document-table .category-column { width: 18%; }
+        .library-document-table .file-column { width: 11%; }
+        .library-document-table .date-column { width: 11%; }
+        .library-document-table .status-column { width: 9%; }
+        .library-document-table .actions-column { width: 12%; }
+        .table-admin.library-document-table .col-actions { width: auto; }
+        .library-document-table .document-text { flex: 1; min-width: 0; }
+        .library-document-table .document-title, .library-document-table .category-name,
+        .library-document-table .updated-by { white-space: normal; overflow-wrap: anywhere; }
+    </style>
+}
 @section PageActions {
     <a asp-page="Categories" class="btn btn-primary-light"><i class="ti ti-folders me-1"></i>دسته‌بندی‌ها</a>
     <a asp-page="Edit" class="btn btn-primary"><i class="ti ti-upload me-1"></i>سند جدید</a>
@@ -18,17 +33,22 @@
 <partial name="_ToastMessages" model='new OrganizationIntranet.Pages.Shared.ToastMessages(TempData["SuccessMessage"] as string, (TempData["ErrorMessage"] as string) ?? Model.ErrorMessage)' />
 
 <div class="card custom-card">
-    <form method="get" class="admin-toolbar" role="search">
+    <form method="get" class="admin-toolbar" role="search" data-library-filters>
         <div class="admin-toolbar__search"><i class="ti ti-search" aria-hidden="true"></i><input asp-for="Search" type="search" maxlength="@LibraryRules.MaxSearchLength" class="form-control" placeholder="جست‌وجو در عنوان، توضیح و نام فایل" aria-label="جست‌وجوی اسناد" /></div>
-        <select asp-for="Group" class="form-select" aria-label="بخش">
+        <select asp-for="Group" class="form-select" aria-label="بخش" data-library-group data-submit-on-change>
             <option value="">همه‌ی بخش‌ها</option>
             @foreach (var g in LibraryGroups.All) { <option value="@g.Code">@g.Title</option> }
         </select>
-        <select asp-for="CategoryId" class="form-select" aria-label="دسته‌بندی">
+        <select asp-for="CategoryId" class="form-select" aria-label="دسته‌بندی" data-library-category data-submit-on-change>
             <option value="">همه‌ی دسته‌ها</option>
-            @foreach (var c in Model.Categories.Where(c => string.IsNullOrEmpty(Model.Group) || c.GroupCode == Model.Group)) { <option value="@c.CategoryId">@LibraryGroups.Title(c.GroupCode) ← @c.Title</option> }
+            @foreach (var c in Model.Categories.Where(c => string.IsNullOrEmpty(Model.Group) || c.GroupCode == Model.Group)) { <option value="@c.CategoryId">@c.Title</option> }
         </select>
-        <select asp-for="Status" class="form-select" aria-label="وضعیت">
+        <template data-library-options>
+            <option value="">همه‌ی دسته‌ها</option>
+            @foreach (var c in Model.Categories)
+            { <option value="@c.CategoryId" data-group="@c.GroupCode">@c.Title</option> }
+        </template>
+        <select asp-for="Status" class="form-select" aria-label="وضعیت" data-submit-on-change>
             <option value="">هر وضعیت</option>
             <option value="active">فعال</option>
             <option value="inactive">غیرفعال</option>
@@ -48,24 +68,28 @@
     else
     {
         <div class="table-responsive">
-            <table class="table table-admin">
+            <table class="table table-admin library-document-table">
+                <colgroup>
+                    <col class="document-column" /><col class="category-column" /><col class="file-column" />
+                    <col class="date-column" /><col class="status-column" /><col class="actions-column" />
+                </colgroup>
                 <thead><tr><th>سند</th><th>دسته‌بندی</th><th>فایل</th><th>آخرین تغییر</th><th>وضعیت</th><th class="col-actions">عملیات</th></tr></thead>
                 <tbody>
                     @foreach (var d in Model.Result.Items)
                     {
                         <tr>
-                            <td style="max-width:24rem">
+                            <td>
                                 <div class="d-flex align-items-center gap-3">
                                     @if (d.HasPreview) { <img src="/Admin/Library/Edit?id=@d.DocumentId&handler=Preview" alt="" width="48" height="48" loading="lazy" class="rounded border flex-shrink-0" style="object-fit:cover" /> }
-                                    <div class="min-w-0">
-                                        <div class="entity__name text-truncate" title="@d.Title">@d.Title</div>
+                                    <div class="document-text">
+                                        <div class="entity__name document-title">@d.Title</div>
                                         @if (!string.IsNullOrEmpty(d.Description)) { <div class="text-muted fs-12 text-truncate" title="@d.Description">@d.Description</div> }
                                     </div>
                                 </div>
                             </td>
-                            <td><span class="text-muted fs-12">@LibraryGroups.Title(d.GroupCode)</span><div>@d.CategoryTitle</div></td>
+                            <td class="category-name"><span class="text-muted fs-12">@LibraryGroups.Title(d.GroupCode)</span><div>@d.CategoryTitle</div></td>
                             <td><span class="code-chip">@d.Extension.ToUpperInvariant()</span> <span class="text-muted fs-12">@Size(d.SizeBytes)</span></td>
-                            <td class="text-nowrap text-muted fs-12">@d.UpdatedAt.ToPersianDate()<div>@d.UpdatedBy</div></td>
+                            <td class="text-nowrap text-muted fs-12">@d.UpdatedAt.ToPersianDate()<div class="updated-by">@d.UpdatedBy</div></td>
                             <td><span class="status-pill @(d.IsActive ? "status-pill--success" : "status-pill--muted")">@(d.IsActive ? "فعال" : "غیرفعال")</span></td>
                             <td class="col-actions text-nowrap">
                                 <a asp-page="Edit" asp-route-id="@d.DocumentId" class="btn btn-icon btn-sm btn-primary-light" title="ویرایش" aria-label="ویرایش @d.Title"><i class="ti ti-edit"></i></a>
@@ -86,3 +110,7 @@
         <partial name="_ServerPager" model='new OrganizationIntranet.Pages.Shared.ServerPager(Model.PageNumber, Model.Result.PageSize, Model.Result.Total, "سند", new Dictionary<string, string?> { ["group"] = Model.Group, ["categoryId"] = Model.CategoryId?.ToString(), ["status"] = Model.Status, ["search"] = Model.Search })' />
     }
 </div>
+
+@section Scripts {
+    <script src="~/js/library-filters.js" asp-append-version="true" defer></script>
+}

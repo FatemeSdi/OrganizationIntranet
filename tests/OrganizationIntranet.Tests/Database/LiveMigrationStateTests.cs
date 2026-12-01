@@ -34,6 +34,7 @@ public sealed class LiveMigrationStateTests
         "019_HideHomeApplication",
         "020_ApplicationImages",
         "021_AttendanceApplication",
+        "022_LibraryCategoryHierarchy",
     ];
 
     [LiveSchemaFact]

@@ -1,4 +1,4 @@
-﻿@page
+@page
 @model IndexModel
 @{
     ViewData["Title"] = "پورتال داخلی | اداره کل بنادر و دریانوردی هرمزگان";
@@ -8,6 +8,7 @@
     <link href="~/assets/css/vazir-font.css" rel="stylesheet">
     <link rel="stylesheet" href="~/css/portal-access-requests.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/portal-toast.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/portal-support.css" asp-append-version="true" />
 <style>
   :root{
     --navy-950:#0A2036;
@@ -241,12 +242,18 @@
   .sys-top{display:flex; align-items:flex-start; justify-content:space-between; gap:10px}
   .sys-icon{
     width:46px; height:46px; border-radius:12px; display:grid; place-items:center;
-    background:linear-gradient(135deg, var(--navy-900), var(--blue-600)); color:#fff; flex-shrink:0;
+    background:linear-gradient(145deg, rgba(255,255,255,.76), rgba(21,115,184,.12));
+    border:1px solid rgba(18,58,92,.10); color:var(--navy-800); flex-shrink:0;
   }
   .sys-icon svg{width:23px; height:23px}
   /* کارت دارای تصویر: تصویر تمام بالای کارت را پر می‌کند (بدون متن) و نام و توضیح به‌جای «ورود به سامانه» پایین کارت می‌آید؛ قد کارت با کارت‌های بدون تصویر یکی می‌ماند */
-  .sys-card--image{padding:0; gap:0; min-height:253px}
-  .sys-media{flex:1; min-height:150px; background:var(--navy-900); position:relative; overflow:hidden}
+  .sys-card--image{padding:0; gap:0; min-height:253px; background:transparent}
+  .sys-media{
+    flex:1; min-height:150px; position:relative; overflow:hidden;
+    background:linear-gradient(145deg, rgba(255,255,255,.65), rgba(21,115,184,.045));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.85);
+    backdrop-filter:blur(8px);
+  }
   .sys-media img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block}
   .sys-unread--over{position:absolute; top:12px; inset-inline-start:12px; box-shadow:0 2px 6px rgba(0,0,0,.25)}
   /* نشان «ورود یکپارچه» (SSO) روی کارت سامانه‌های متصل؛ در کارت تصویری روی گوشه‌ی تصویر */
@@ -324,9 +331,9 @@
 
   /* ---------- quick links ---------- */
   .quick-links{background:var(--sand-100); border-top:1px solid var(--line); border-bottom:1px solid var(--line)}
-  .ql-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:0}
+  .ql-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px 0}
   .ql-col{padding:0 30px; border-inline-start:1px solid var(--line)}
-  .ql-col:first-child{border-inline-start:none; padding-inline-start:0}
+  .ql-col:nth-child(odd){border-inline-start:none; padding-inline-start:0}
   .ql-col h3{display:flex; align-items:center; gap:10px; font-size:15px; font-weight:800; margin:0 0 16px; color:var(--navy-900)}
   .ql-col h3 svg{width:18px; height:18px; color:var(--gold-600)}
   .ql-col ul li{margin-bottom:10px}
@@ -385,7 +392,7 @@
       <a href="#main" class="active" aria-current="location">خانه</a>
       <a href="#news">اطلاعیه‌ها</a>
       <a href="#systems">@(Model.IsAuthenticated ? "سامانه‌های من" : "سامانه‌ها")</a>
-      <a href="/Library" data-spy-target="#quicklinks">مقررات و فرم‌ها</a>
+      <a href="#quicklinks" data-spy-target="#quicklinks">مقررات و فرم‌ها</a>
     </nav>
     <div class="header-actions">
 @if (!Model.IsAuthenticated)
@@ -396,7 +403,7 @@ else
 {
       <div class="bell-wrap">
         <button class="icon-btn" id="bellBtn" aria-haspopup="true" aria-expanded="false" aria-label="اعلانات">
-          <svg viewBox="0 0 24 24" fill="none" width="18" height="18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+          <partial name="_NotificationIcon" />
           <span class="badge-dot" id="bellCount" style="@(Model.UnreadTotal == 0 ? "display:none" : "")">@(Model.UnreadTotal > 99 ? "99+" : Model.UnreadTotal.ToString())</span>
         </button>
         <div class="dropdown" id="bellDropdown">
@@ -631,17 +638,19 @@ else
         </a>
       </div>
       <div class="ql-grid">
-        @foreach (var g in OrganizationIntranet.Contracts.LibraryGroups.All)
+        @if (Model.Library.Categories.Count == 0)
         {
-          var categories = Model.Library.Categories.Where(c => c.GroupCode == g.Code).ToList();
+          <p>هنوز سندی منتشر نشده است</p>
+        }
+        @foreach (var categorySection in OrganizationIntranet.Pages.Library.LibraryView.Sections(Model.Library.Categories))
+        {
           <div class="ql-col">
-            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">@Html.Raw(OrganizationIntranet.Pages.Library.LibraryView.Icon(g.Code))</svg> @g.Title</h3>
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">@Html.Raw(OrganizationIntranet.Pages.Library.LibraryView.Icon(categorySection.GroupCode))</svg> @categorySection.Title</h3>
             <ul>
-              @foreach (var item in categories.Take(7))
+              @foreach (var item in categorySection.Items.Take(11))
               {
-                <li><a asp-page="/Library/Index" asp-route-group="@g.Code" asp-route-category="@item.CategoryId">@item.Title <span class="count">@OrganizationIntranet.Pages.Library.LibraryView.Fa(item.DocumentCount)</span></a></li>
+                <li><a asp-page="/Library/Index" asp-route-group="@categorySection.GroupCode" asp-route-category="@item.CategoryId">@item.Title <span class="count">@OrganizationIntranet.Pages.Library.LibraryView.Fa(OrganizationIntranet.Pages.Library.LibraryView.DocumentCount(item, Model.Library.Categories))</span></a></li>
               }
-              @if (categories.Count == 0) { <li class="count">هنوز سندی منتشر نشده است</li> }
             </ul>
           </div>
         }
@@ -661,7 +670,7 @@ else
         <a href="#news">اطلاعیه‌ها</a>
         <a href="#systems">@(Model.IsAuthenticated ? "سامانه‌های من" : "سامانه‌ها")</a>
         <a href="/Library">مقررات و فرم‌ها</a>
-        <a href="#">تماس با فناوری اطلاعات</a>
+        <a href="#supportModal" aria-haspopup="dialog" aria-controls="supportModal" data-portal-support>تماس با فناوری اطلاعات</a>
       </nav>
     </div>
     <div class="footer-bottom">
@@ -670,8 +679,10 @@ else
   </div>
 </footer>
 
+<partial name="_SupportModal" />
 
 @section Scripts {
+    <script src="~/js/portal-support.js" asp-append-version="true" defer></script>
     <script src="~/js/portal-navigation.js" asp-append-version="true"></script>
     <script src="~/js/portal-scrollspy.js" asp-append-version="true"></script>
     <script src="~/js/portal-access-requests.js" asp-append-version="true"></script>

@@ -80,7 +80,8 @@ $env:ConnectionStrings__DefaultConnection = "Server=<سرور>;Database=Organiza
 ```powershell
 $run = { param($f) powershell -NoProfile -ExecutionPolicy Bypass -File tools/Invoke-DatabaseScript.ps1 -ScriptPath $f; if ($LASTEXITCODE) { throw "failed: $f" } }
 & $run database/backup.sql
-foreach ($m in '005_PublicPublications','006_NationalIdLogin','007_PublicationImages','008_AdminPermissions','009_SsoTickets','010_PublicationArchive','011_UserApplicationAccounts','012_OrganizationChart','013_ApplicationSsoSettings','014_ApplicationUnitAccess','015_AdminNotifications','016_PublicationSlider','017_LibraryDocuments','018_PublicApplications','019_HideHomeApplication','020_ApplicationImages','021_AttendanceApplication') {
+# `022_LibraryCategoryHierarchy` adds the optional parent relationship for library categories.
+foreach ($m in '005_PublicPublications','006_NationalIdLogin','007_PublicationImages','008_AdminPermissions','009_SsoTickets','010_PublicationArchive','011_UserApplicationAccounts','012_OrganizationChart','013_ApplicationSsoSettings','014_ApplicationUnitAccess','015_AdminNotifications','016_PublicationSlider','017_LibraryDocuments','018_PublicApplications','019_HideHomeApplication','020_ApplicationImages','021_AttendanceApplication','022_LibraryCategoryHierarchy') {
     & $run "database/migrations/$m.up.sql"
     & $run "database/migrations/$m.verify.sql"
 }
